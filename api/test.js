@@ -26,7 +26,13 @@ export async function POST(request) {
   const message = String(body.message || "").slice(0, 1000);
   if (!message) return json({ ok: false, error: "Type a message to test" });
   try {
-    const reply = await generateReply(s, { history: [], newMessage: message, contactName: body.contactName || null });
+    const isFamily = body.contactName !== "__stranger__";
+    const reply = await generateReply(s, {
+      history: [],
+      newMessage: message,
+      contactName: isFamily ? body.contactName || null : null,
+      isFamily,
+    });
     return json({ ok: true, reply: reply || "(no reply)" });
   } catch (err) {
     const msg = err instanceof Anthropic.AuthenticationError ? "Claude API key is wrong" : err.message;

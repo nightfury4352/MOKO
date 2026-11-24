@@ -1,7 +1,7 @@
 import { waitUntil } from "@vercel/functions";
-import { getSettings, normalizeNumber } from "../lib/settings.js";
+import { getSettings, normalizeNumber, STRANGER_DAILY_LIMIT } from "../lib/settings.js";
 import { isValidSignature, markReadAndTyping, sendText } from "../lib/whatsapp.js";
-import { addMessage, clearHistory, getHistory, markSeen } from "../lib/memory.js";
+import { addMessage, clearHistory, getHistory, markSeen, overDailyLimit } from "../lib/memory.js";
 import { generateReply } from "../lib/ai.js";
 
 export const maxDuration = 60;
@@ -45,24 +45,35 @@ async function handlePayload(s, payload) {
   if (!s.enabled) return;
   for (const entry of payload.entry ?? []) {
     for (const change of entry.changes ?? []) {
+      const profiles = new Map(
+        (change.value?.contacts ?? []).map((c) => [normalizeNumber(c.wa_id), c.profile?.name || null]),
+      );
       for (const message of change.value?.messages ?? []) {
-        await handleMessage(s, message);
+        await handleMessage(s, message, profiles);
       }
     }
   }
 }
 
-async function handleMessage(s, message) {
+async function handleMessage(s, message, profiles) {
   const from = normalizeNumber(message.from);
+  const isFamily = s.contactMap.has(from);
 
-  // Only family numbers get replies. Everyone else is ignored.
-  if (!s.contactMap.has(from)) {
-    console.log(`Ignoring message from non-allowed number ending ${from.slice(-4)}`);
+  // In "family" mode, everyone outside the family list is ignored.
+  if (!isFamily && s.replyTo === "family") {
+    console.log(`Ignoring message from non-family number ending ${from.slice(-4)}`);
     return;
   }
   if (!(await markSeen(message.id))) return; // duplicate delivery
 
-  const contactName = s.contactMap.get(from);
+  // Protects your Claude credits: strangers get a limited number of replies per day.
+  if (!isFamily && (await overDailyLimit(from, STRANGER_DAILY_LIMIT))) {
+    console.log(`Daily limit reached for number ending ${from.slice(-4)}`);
+    return;
+  }
+
+  // Family: the name you saved. Others: their WhatsApp profile name, if any.
+  const contactName = isFamily ? s.contactMap.get(from) : profiles.get(from) || null;
 
   if (message.type !== "text") {
     await sendText(s, from, "Text aayi ayakku, ippo ithu nokkan pattilla 🙂");
@@ -82,7 +93,7 @@ async function handleMessage(s, message) {
   await markReadAndTyping(s, message.id).catch(() => {});
 
   const history = await getHistory(from);
-  const reply = await generateReply(s, { history, newMessage: text, contactName });
+  const reply = await generateReply(s, { history, newMessage: text, contactName, isFamily });
 
   await addMessage(from, "user", text);
   if (reply) {

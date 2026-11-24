@@ -2,7 +2,7 @@
 
 A WhatsApp bot that answers your family for you, in short Manglish (Malayalam typed in English letters). It runs on **Vercel**, uses the **WhatsApp Cloud API** and **Claude**, keeps **separate memory for each chat** in Redis, and has a **phone-friendly admin website** where you set everything up.
 
-- Replies only to the family numbers you add on the admin site. Everyone else is ignored.
+- Replies to everyone who messages. Family (the list on the admin site) get warm, personal replies; others get polite ones, max 30 replies a day each. You can switch to "family only" on the admin site.
 - Replies are one sentence or less, in Manglish by default. Switches to Malayalam script (or English) when someone asks.
 - Each person's chat history is remembered separately (last 40 messages).
 - Send `/reset` in a chat to wipe that chat's memory.

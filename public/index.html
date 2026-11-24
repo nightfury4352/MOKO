@@ -88,6 +88,12 @@
         <div><h2 style="margin:0">Bot is on</h2><div class="hint">Turn off to stop all replies.</div></div>
         <input type="checkbox" id="enabled" aria-label="Bot on or off">
       </div>
+      <label for="replyTo" style="margin-top:14px">Who gets replies</label>
+      <select id="replyTo">
+        <option value="everyone">Everyone who messages</option>
+        <option value="family">Only my family list</option>
+      </select>
+      <div class="hint">People outside the family get polite replies, up to 30 a day each.</div>
     </div>
 
     <div class="card">
@@ -96,8 +102,8 @@
     </div>
 
     <div class="card">
-      <h2>Family (who the bot replies to)</h2>
-      <div class="hint" style="margin:-6px 0 12px">Only these numbers get replies. A 10-digit number gets +91 added.</div>
+      <h2>Family</h2>
+      <div class="hint" style="margin:-6px 0 12px">The bot talks to these people warmly, like family. A 10-digit number gets +91 added.</div>
       <div id="contacts"></div>
       <button class="ghost" id="addContact" type="button" style="width:100%">+ Add person</button>
     </div>
@@ -221,6 +227,9 @@ function refreshTestWho() {
     o.value = n; o.textContent = "Pretend to be: " + n;
     sel.appendChild(o);
   }
+  const other = document.createElement("option");
+  other.value = "__stranger__"; other.textContent = "Pretend to be: someone not in family";
+  sel.appendChild(other);
 }
 
 function renderStatus() {
@@ -233,6 +242,7 @@ function renderStatus() {
     [s.appSecret.set, "App Secret " + (s.appSecret.set ? "set" : "not set (recommended)")],
     [state.contacts.length > 0, state.contacts.length + " family number(s)"],
     [state.enabled, state.enabled ? "Bot is ON" : "Bot is OFF"],
+    [true, state.replyTo === "family" ? "Replies to family only" : "Replies to everyone"],
   ];
   $("status").innerHTML = "";
   for (const [ok, text] of items) {
@@ -245,6 +255,7 @@ function renderStatus() {
 
 function render() {
   $("enabled").checked = state.enabled;
+  $("replyTo").value = state.replyTo || "everyone";
   $("ownerName").value = state.ownerName || "";
   $("phoneNumberId").value = state.phoneNumberId || "";
   $("extraInstructions").value = state.extraInstructions || "";
@@ -302,6 +313,7 @@ $("addContact").onclick = () => contactRow();
 $("save").onclick = async () => {
   const body = {
     enabled: $("enabled").checked,
+    replyTo: $("replyTo").value,
     ownerName: $("ownerName").value,
     model: $("model").value,
     phoneNumberId: $("phoneNumberId").value,
