@@ -112,6 +112,9 @@
       <h2>How the bot talks</h2>
       <label for="ownerName">Your name</label>
       <input id="ownerName" placeholder="John">
+      <label for="ownerNumber">Your own WhatsApp number</label>
+      <input id="ownerNumber" placeholder="9876543210" inputmode="tel">
+      <div class="hint">Message the bot from this number to ask things like "summary" or "what did Amma say today?". The bot answers you instead of chatting.</div>
       <label for="model">Claude model</label>
       <select id="model"></select>
       <label for="extraInstructions">Extra notes for the bot <span class="hint">(optional)</span></label>
@@ -141,6 +144,23 @@
       <div class="hint" style="margin:-6px 0 8px">Paste this as the Callback URL in Meta → WhatsApp → Configuration, then subscribe to <b>messages</b>.</div>
       <code class="url" id="webhookUrl"></code>
       <button class="ghost" id="copyUrl" type="button" style="width:100%">Copy URL</button>
+    </div>
+
+    <div class="card">
+      <h2>Who said what</h2>
+      <div class="hint" style="margin:-6px 0 8px">A summary of everyone who messaged the bot. ⚠️ marks things that need you.</div>
+      <div class="row">
+        <select id="sumDays" aria-label="Time range">
+          <option value="1">Last 24 hours</option>
+          <option value="3">Last 3 days</option>
+          <option value="7">Last 7 days</option>
+        </select>
+      </div>
+      <div style="height:8px"></div>
+      <input id="sumQ" placeholder="Optional question, e.g. what did Amma say?">
+      <div style="height:8px"></div>
+      <button class="ghost" id="sumBtn" type="button" style="width:100%">Get summary</button>
+      <div id="sumOut"></div>
     </div>
 
     <div class="card">
@@ -257,6 +277,7 @@ function render() {
   $("enabled").checked = state.enabled;
   $("replyTo").value = state.replyTo || "everyone";
   $("ownerName").value = state.ownerName || "";
+  $("ownerNumber").value = state.ownerNumber || "";
   $("phoneNumberId").value = state.phoneNumberId || "";
   $("extraInstructions").value = state.extraInstructions || "";
   $("model").innerHTML = "";
@@ -315,6 +336,7 @@ $("save").onclick = async () => {
     enabled: $("enabled").checked,
     replyTo: $("replyTo").value,
     ownerName: $("ownerName").value,
+    ownerNumber: $("ownerNumber").value,
     model: $("model").value,
     phoneNumberId: $("phoneNumberId").value,
     extraInstructions: $("extraInstructions").value,
@@ -352,6 +374,23 @@ $("testBtn").onclick = async () => {
     out.appendChild(el);
   } catch (err) { out.innerHTML = ""; const el = document.createElement("div"); el.className = "msg err"; el.textContent = err.message; out.appendChild(el); }
 };
+$("sumBtn").onclick = async () => {
+  const out = $("sumOut");
+  out.innerHTML = '<div class="msg">Reading the chats…</div>';
+  $("sumBtn").disabled = true;
+  try {
+    const r = await api("/api/summary", { method: "POST", body: { days: $("sumDays").value, question: $("sumQ").value } });
+    out.innerHTML = "";
+    const el = document.createElement("div");
+    if (r.ok) { el.className = "bubble"; el.style.whiteSpace = "pre-wrap"; el.textContent = r.answer; }
+    else { el.className = "msg err"; el.textContent = r.error; }
+    out.appendChild(el);
+  } catch (err) {
+    if (err.status === 401) return show("login");
+    out.innerHTML = ""; const el = document.createElement("div"); el.className = "msg err"; el.textContent = err.message; out.appendChild(el);
+  } finally { $("sumBtn").disabled = false; }
+};
+
 $("testMsg").onkeydown = (e) => { if (e.key === "Enter") $("testBtn").click(); };
 
 $("checkWa").onclick = async () => {

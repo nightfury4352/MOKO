@@ -6,6 +6,7 @@ A WhatsApp bot that answers your family for you, in short Manglish (Malayalam ty
 - Replies are one sentence or less, in Manglish by default. Switches to Malayalam script (or English) when someone asks.
 - Each person's chat history is remembered separately (last 40 messages).
 - Send `/reset` in a chat to wipe that chat's memory.
+- **Summaries:** save your own WhatsApp number on the admin site, then message the bot from it: "summary", "what did Amma say today?", "who messaged me?". It answers from the last 7 days of chats. The admin site also has a **Get summary** button.
 
 ## Setup (all doable from your phone)
 

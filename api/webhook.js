@@ -1,8 +1,19 @@
 import { waitUntil } from "@vercel/functions";
 import { getSettings, normalizeNumber, STRANGER_DAILY_LIMIT } from "../lib/settings.js";
 import { isValidSignature, markReadAndTyping, sendText } from "../lib/whatsapp.js";
-import { addMessage, clearHistory, getHistory, markSeen, overDailyLimit } from "../lib/memory.js";
-import { generateReply } from "../lib/ai.js";
+import {
+  addMessage,
+  addOwnerMessage,
+  clearHistory,
+  clearOwnerHistory,
+  getAllChats,
+  getHistory,
+  getOwnerHistory,
+  markSeen,
+  overDailyLimit,
+  saveName,
+} from "../lib/memory.js";
+import { answerOwner, generateReply } from "../lib/ai.js";
 
 export const maxDuration = 60;
 
@@ -42,7 +53,6 @@ export async function POST(request) {
 }
 
 async function handlePayload(s, payload) {
-  if (!s.enabled) return;
   for (const entry of payload.entry ?? []) {
     for (const change of entry.changes ?? []) {
       const profiles = new Map(
@@ -57,6 +67,16 @@ async function handlePayload(s, payload) {
 
 async function handleMessage(s, message, profiles) {
   const from = normalizeNumber(message.from);
+
+  // Messages from your own number are questions for the assistant ("summary", "what did Amma say?").
+  if (s.ownerNumber && from === normalizeNumber(s.ownerNumber)) {
+    if (await markSeen(message.id)) await handleOwner(s, message);
+    return;
+  }
+
+  // Bot switched off on the admin page: nobody else gets replies (your summaries still work).
+  if (!s.enabled) return;
+
   const isFamily = s.contactMap.has(from);
 
   // In "family" mode, everyone outside the family list is ignored.
@@ -74,8 +94,11 @@ async function handleMessage(s, message, profiles) {
 
   // Family: the name you saved. Others: their WhatsApp profile name, if any.
   const contactName = isFamily ? s.contactMap.get(from) : profiles.get(from) || null;
+  await saveName(from, contactName);
 
   if (message.type !== "text") {
+    // Logged so it shows up in summaries.
+    await addMessage(from, "user", `[sent a ${message.type}]`);
     await sendText(s, from, "Text aayi ayakku, ippo ithu nokkan pattilla 🙂");
     return;
   }
@@ -99,5 +122,38 @@ async function handleMessage(s, message, profiles) {
   if (reply) {
     await sendText(s, from, reply);
     await addMessage(from, "assistant", reply);
+  }
+}
+
+// You message the bot from your own number and ask about the chats.
+async function handleOwner(s, message) {
+  const owner = normalizeNumber(s.ownerNumber);
+  if (message.type !== "text") return;
+  const text = message.text?.body?.trim() ?? "";
+  if (!text) return;
+
+  if (text.toLowerCase() === "/reset") {
+    await clearOwnerHistory();
+    await sendText(s, owner, "Okay, our chat is cleared 👍");
+    return;
+  }
+
+  await markReadAndTyping(s, message.id).catch(() => {});
+
+  const [chats, ownerHistory] = await Promise.all([
+    getAllChats({ sinceMs: Date.now() - 7 * 24 * 60 * 60 * 1000, exclude: [owner] }),
+    getOwnerHistory(),
+  ]);
+  for (const c of chats) c.isFamily = s.contactMap.has(c.number);
+  if (!chats.length) {
+    await sendText(s, owner, "No one has messaged the bot in the last 7 days.");
+    return;
+  }
+
+  const answer = await answerOwner(s, { question: text, chats, ownerHistory });
+  await addOwnerMessage("user", text);
+  if (answer) {
+    await sendText(s, owner, answer);
+    await addOwnerMessage("assistant", answer);
   }
 }
