@@ -43,6 +43,12 @@
   .dot { width: 14px; height: 14px; border-radius: 50%; flex: 0 0 14px; background: var(--ok); }
   .dot.off { background: var(--danger); }
   .danger-fill { background: var(--danger); color: #fff; width: 100%; }
+  .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+  .mode { background: var(--field); color: var(--text); border: 2px solid var(--line); text-align: left;
+    display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; }
+  .mode span { font-size: 12px; font-weight: 400; color: var(--muted); }
+  .mode.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--card)); }
+  .mode[data-mode="off"].active { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, var(--card)); }
   .status { display: grid; gap: 6px; font-size: 14px; }
   .status div::before { content: "● "; }
   .status .good::before { color: var(--ok); }
@@ -95,14 +101,14 @@
           <div class="hint" id="powerHint">Replying to people on WhatsApp.</div>
         </div>
       </div>
-      <button id="powerBtn" type="button" class="primary" style="margin-top:12px">Turn bot OFF</button>
+      <div class="modes" role="radiogroup" aria-label="Who the bot replies to">
+        <button type="button" class="mode" data-mode="off">⛔ Off<span>Nobody</span></button>
+        <button type="button" class="mode" data-mode="me">🙋 Only me<span>Just my number</span></button>
+        <button type="button" class="mode" data-mode="family">👨‍👩‍👧 Me + family<span>My family list</span></button>
+        <button type="button" class="mode" data-mode="everyone">🌍 Everyone<span>Anyone who messages</span></button>
+      </div>
       <div id="powerMsg" class="msg"></div>
-      <label for="replyTo" style="margin-top:14px">Who gets replies</label>
-      <select id="replyTo">
-        <option value="everyone">Everyone who messages</option>
-        <option value="family">Only my family list</option>
-      </select>
-      <div class="hint">People outside the family get polite replies, up to 30 a day each.</div>
+      <div class="hint">Changes right away, no need to tap Save. People outside the family get polite replies, up to 30 a day each.</div>
     </div>
 
     <div class="card">
@@ -270,8 +276,7 @@ function renderStatus() {
     [s.verifyToken.set, "Webhook verify token " + (s.verifyToken.set ? "set" : "missing")],
     [s.appSecret.set, "App Secret " + (s.appSecret.set ? "set" : "not set (recommended)")],
     [state.contacts.length > 0, state.contacts.length + " family number(s)"],
-    [state.enabled, state.enabled ? "Bot is ON" : "Bot is OFF"],
-    [true, state.replyTo === "family" ? "Replies to family only" : "Replies to everyone"],
+    [state.mode !== "off", "Mode: " + MODE_TEXT[state.mode || "everyone"][0]],
     [Boolean(state.ownerNumber), state.ownerNumber ? "Summaries go to +" + state.ownerNumber : "Your own number for summaries: not set"],
   ];
   $("status").innerHTML = "";
@@ -285,7 +290,6 @@ function renderStatus() {
 
 function render() {
   renderPower();
-  $("replyTo").value = state.replyTo || "everyone";
   $("ownerName").value = state.ownerName || "";
   $("ownerNumber").value = state.ownerNumber || "";
   $("phoneNumberId").value = state.phoneNumberId || "";
@@ -343,8 +347,6 @@ $("addContact").onclick = () => contactRow();
 
 $("save").onclick = async () => {
   const body = {
-    enabled: state.enabled,
-    replyTo: $("replyTo").value,
     ownerName: $("ownerName").value,
     ownerNumber: $("ownerNumber").value,
     model: $("model").value,
@@ -384,33 +386,46 @@ $("testBtn").onclick = async () => {
     out.appendChild(el);
   } catch (err) { out.innerHTML = ""; const el = document.createElement("div"); el.className = "msg err"; el.textContent = err.message; out.appendChild(el); }
 };
+const MODE_TEXT = {
+  off: ["Bot is OFF", "Not replying to anyone, including you."],
+  me: ["Only me", "Replies only to your own number (chat + summaries)."],
+  family: ["Me + family", "Replies to you and your family list."],
+  everyone: ["Everyone", "Replies to anyone who messages."],
+};
+
 function renderPower() {
-  const on = state.enabled !== false;
-  $("powerDot").classList.toggle("off", !on);
-  $("powerTitle").textContent = on ? "Bot is ON" : "Bot is OFF";
-  $("powerHint").textContent = on
-    ? "Replying to people on WhatsApp."
-    : "Fully off: not replying to anyone, including you.";
-  $("powerBtn").textContent = on ? "Turn bot OFF" : "Turn bot ON";
-  $("powerBtn").className = on ? "danger-fill" : "primary";
+  const mode = state.mode || "everyone";
+  $("powerDot").classList.toggle("off", mode === "off");
+  $("powerTitle").textContent = MODE_TEXT[mode][0];
+  $("powerHint").textContent = MODE_TEXT[mode][1];
+  document.querySelectorAll(".mode").forEach((b) => {
+    const on = b.dataset.mode === mode;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-checked", on ? "true" : "false");
+  });
 }
 
 // Works instantly: no need to tap Save.
-$("powerBtn").onclick = async () => {
-  const next = state.enabled === false;
-  $("powerBtn").disabled = true;
-  setMsg($("powerMsg"), next ? "Turning on…" : "Turning off…");
-  try {
-    const r = await api("/api/settings", { method: "POST", body: { enabled: next } });
-    state.enabled = r.enabled;
-    renderPower();
-    renderStatus();
-    setMsg($("powerMsg"), r.enabled ? "Bot is on ✓" : "Bot is off ✓", "good");
-  } catch (err) {
-    if (err.status === 401) return show("login");
-    setMsg($("powerMsg"), err.message, "err");
-  } finally { $("powerBtn").disabled = false; }
-};
+document.querySelectorAll(".mode").forEach((btn) => {
+  btn.setAttribute("role", "radio");
+  btn.onclick = async () => {
+    const mode = btn.dataset.mode;
+    if (mode === state.mode) return;
+    document.querySelectorAll(".mode").forEach((b) => (b.disabled = true));
+    setMsg($("powerMsg"), "Changing…");
+    try {
+      const r = await api("/api/settings", { method: "POST", body: { mode } });
+      state.mode = r.mode;
+      state.enabled = r.enabled;
+      renderPower();
+      renderStatus();
+      setMsg($("powerMsg"), "Now: " + MODE_TEXT[r.mode][0] + " ✓", "good");
+    } catch (err) {
+      if (err.status === 401) return show("login");
+      setMsg($("powerMsg"), err.message, "err");
+    } finally { document.querySelectorAll(".mode").forEach((b) => (b.disabled = false)); }
+  };
+});
 
 $("sumBtn").onclick = async () => {
   const out = $("sumOut");

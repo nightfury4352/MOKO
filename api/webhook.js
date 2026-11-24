@@ -78,9 +78,9 @@ async function handleMessage(s, message, profiles) {
       (ownerSet ? `, owner number ends ...${ownerNumber.slice(-4)}` : ", owner number NOT set"),
   );
 
-  // Bot switched off on the admin page: nobody gets any reply, not even you.
-  if (!s.enabled) {
-    console.log("Bot is OFF: not replying");
+  // Mode "off": nobody gets any reply, not even you.
+  if (s.mode === "off") {
+    console.log("Mode OFF: not replying");
     return;
   }
 
@@ -90,11 +90,17 @@ async function handleMessage(s, message, profiles) {
     return;
   }
 
+  // Mode "me": only you get replies.
+  if (s.mode === "me") {
+    console.log(`Mode ONLY ME: ignoring ...${from.slice(-4)}`);
+    return;
+  }
+
   const isFamily = s.contactMap.has(from);
 
-  // In "family" mode, everyone outside the family list is ignored.
-  if (!isFamily && s.replyTo === "family") {
-    console.log(`Ignoring message from non-family number ending ${from.slice(-4)}`);
+  // Mode "family": you + family only.
+  if (!isFamily && s.mode === "family") {
+    console.log(`Mode FAMILY: ignoring non-family number ending ${from.slice(-4)}`);
     return;
   }
   if (!(await markSeen(message.id))) return; // duplicate delivery
