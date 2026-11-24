@@ -39,6 +39,10 @@
   .contact { display: grid; grid-template-columns: 1fr 1.3fr auto; gap: 8px; margin-bottom: 8px; }
   .switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .switch input { width: 52px; height: 30px; min-height: 0; accent-color: var(--accent); }
+  .power { display: flex; align-items: center; gap: 12px; }
+  .dot { width: 14px; height: 14px; border-radius: 50%; flex: 0 0 14px; background: var(--ok); }
+  .dot.off { background: var(--danger); }
+  .danger-fill { background: var(--danger); color: #fff; width: 100%; }
   .status { display: grid; gap: 6px; font-size: 14px; }
   .status div::before { content: "● "; }
   .status .good::before { color: var(--ok); }
@@ -84,10 +88,15 @@
     <p class="sub">Change anything, then tap <b>Save</b>.</p>
 
     <div class="card">
-      <div class="switch">
-        <div><h2 style="margin:0">Bot is on</h2><div class="hint">Turn off to stop all replies.</div></div>
-        <input type="checkbox" id="enabled" aria-label="Bot on or off">
+      <div class="power">
+        <span class="dot" id="powerDot"></span>
+        <div>
+          <h2 id="powerTitle" style="margin:0">Bot is ON</h2>
+          <div class="hint" id="powerHint">Replying to people on WhatsApp.</div>
+        </div>
       </div>
+      <button id="powerBtn" type="button" class="primary" style="margin-top:12px">Turn bot OFF</button>
+      <div id="powerMsg" class="msg"></div>
       <label for="replyTo" style="margin-top:14px">Who gets replies</label>
       <select id="replyTo">
         <option value="everyone">Everyone who messages</option>
@@ -275,7 +284,7 @@ function renderStatus() {
 }
 
 function render() {
-  $("enabled").checked = state.enabled;
+  renderPower();
   $("replyTo").value = state.replyTo || "everyone";
   $("ownerName").value = state.ownerName || "";
   $("ownerNumber").value = state.ownerNumber || "";
@@ -334,7 +343,7 @@ $("addContact").onclick = () => contactRow();
 
 $("save").onclick = async () => {
   const body = {
-    enabled: $("enabled").checked,
+    enabled: state.enabled,
     replyTo: $("replyTo").value,
     ownerName: $("ownerName").value,
     ownerNumber: $("ownerNumber").value,
@@ -375,6 +384,34 @@ $("testBtn").onclick = async () => {
     out.appendChild(el);
   } catch (err) { out.innerHTML = ""; const el = document.createElement("div"); el.className = "msg err"; el.textContent = err.message; out.appendChild(el); }
 };
+function renderPower() {
+  const on = state.enabled !== false;
+  $("powerDot").classList.toggle("off", !on);
+  $("powerTitle").textContent = on ? "Bot is ON" : "Bot is OFF";
+  $("powerHint").textContent = on
+    ? "Replying to people on WhatsApp."
+    : "Not replying to anyone. Your own summaries still work.";
+  $("powerBtn").textContent = on ? "Turn bot OFF" : "Turn bot ON";
+  $("powerBtn").className = on ? "danger-fill" : "primary";
+}
+
+// Works instantly: no need to tap Save.
+$("powerBtn").onclick = async () => {
+  const next = state.enabled === false;
+  $("powerBtn").disabled = true;
+  setMsg($("powerMsg"), next ? "Turning on…" : "Turning off…");
+  try {
+    const r = await api("/api/settings", { method: "POST", body: { enabled: next } });
+    state.enabled = r.enabled;
+    renderPower();
+    renderStatus();
+    setMsg($("powerMsg"), r.enabled ? "Bot is on ✓" : "Bot is off ✓", "good");
+  } catch (err) {
+    if (err.status === 401) return show("login");
+    setMsg($("powerMsg"), err.message, "err");
+  } finally { $("powerBtn").disabled = false; }
+};
+
 $("sumBtn").onclick = async () => {
   const out = $("sumOut");
   out.innerHTML = '<div class="msg">Reading the chats…</div>';
