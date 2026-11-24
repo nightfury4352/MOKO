@@ -151,11 +151,7 @@ async function handleOwner(s, message) {
     getOwnerHistory(),
   ]);
   for (const c of chats) c.isFamily = s.contactMap.has(c.number);
-  console.log(`Owner asked: found ${chats.length} chat(s) from the last 7 days`);
-  if (!chats.length) {
-    await sendText(s, owner, "No one has messaged the bot in the last 7 days.");
-    return;
-  }
+  console.log(`Owner message: ${chats.length} other chat(s) from the last 7 days available for briefing`);
 
   const answer = await answerOwner(s, { question: text, chats, ownerHistory });
   await addOwnerMessage("user", text);
