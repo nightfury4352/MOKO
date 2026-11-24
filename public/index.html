@@ -263,6 +263,7 @@ function renderStatus() {
     [state.contacts.length > 0, state.contacts.length + " family number(s)"],
     [state.enabled, state.enabled ? "Bot is ON" : "Bot is OFF"],
     [true, state.replyTo === "family" ? "Replies to family only" : "Replies to everyone"],
+    [Boolean(state.ownerNumber), state.ownerNumber ? "Summaries go to +" + state.ownerNumber : "Your own number for summaries: not set"],
   ];
   $("status").innerHTML = "";
   for (const [ok, text] of items) {
