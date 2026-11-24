@@ -67,9 +67,15 @@ async function handlePayload(s, payload) {
 
 async function handleMessage(s, message, profiles) {
   const from = normalizeNumber(message.from);
+  const ownerSet = Boolean(s.ownerNumber);
+  const isOwner = ownerSet && from === normalizeNumber(s.ownerNumber);
+  console.log(
+    `Message from ...${from.slice(-4)}: ${isOwner ? "OWNER (summary mode)" : s.contactMap.has(from) ? "family" : "not family"}` +
+      (ownerSet ? `, owner number ends ...${normalizeNumber(s.ownerNumber).slice(-4)}` : ", owner number NOT set"),
+  );
 
   // Messages from your own number are questions for the assistant ("summary", "what did Amma say?").
-  if (s.ownerNumber && from === normalizeNumber(s.ownerNumber)) {
+  if (isOwner) {
     if (await markSeen(message.id)) await handleOwner(s, message);
     return;
   }
@@ -145,6 +151,7 @@ async function handleOwner(s, message) {
     getOwnerHistory(),
   ]);
   for (const c of chats) c.isFamily = s.contactMap.has(c.number);
+  console.log(`Owner asked: found ${chats.length} chat(s) from the last 7 days`);
   if (!chats.length) {
     await sendText(s, owner, "No one has messaged the bot in the last 7 days.");
     return;
