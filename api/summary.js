@@ -1,5 +1,5 @@
 import { isLoggedIn, isSameOriginJson, json } from "../lib/auth.js";
-import { getSettings, normalizeNumber } from "../lib/settings.js";
+import { digitsOnly, getSettings } from "../lib/settings.js";
 import { getAllChats } from "../lib/memory.js";
 import { answerOwner } from "../lib/ai.js";
 
@@ -17,7 +17,7 @@ export async function POST(request) {
 
   const chats = await getAllChats({
     sinceMs: Date.now() - days * 24 * 60 * 60 * 1000,
-    exclude: s.ownerNumber ? [normalizeNumber(s.ownerNumber)] : [],
+    exclude: s.ownerNumber ? [digitsOnly(s.ownerNumber)] : [],
   });
   for (const c of chats) c.isFamily = s.contactMap.has(c.number);
   if (!chats.length) return json({ ok: true, answer: "No one has messaged the bot in this time." });

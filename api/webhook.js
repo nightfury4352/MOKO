@@ -1,5 +1,5 @@
 import { waitUntil } from "@vercel/functions";
-import { getSettings, normalizeNumber, STRANGER_DAILY_LIMIT } from "../lib/settings.js";
+import { digitsOnly, getSettings, STRANGER_DAILY_LIMIT } from "../lib/settings.js";
 import { isValidSignature, markReadAndTyping, sendText } from "../lib/whatsapp.js";
 import {
   addMessage,
@@ -56,7 +56,7 @@ async function handlePayload(s, payload) {
   for (const entry of payload.entry ?? []) {
     for (const change of entry.changes ?? []) {
       const profiles = new Map(
-        (change.value?.contacts ?? []).map((c) => [normalizeNumber(c.wa_id), c.profile?.name || null]),
+        (change.value?.contacts ?? []).map((c) => [digitsOnly(c.wa_id), c.profile?.name || null]),
       );
       for (const message of change.value?.messages ?? []) {
         await handleMessage(s, message, profiles);
@@ -66,12 +66,16 @@ async function handlePayload(s, payload) {
 }
 
 async function handleMessage(s, message, profiles) {
-  const from = normalizeNumber(message.from);
-  const ownerSet = Boolean(s.ownerNumber);
-  const isOwner = ownerSet && from === normalizeNumber(s.ownerNumber);
+  // Exact number from WhatsApp (country code included). Each number has its own separate memory.
+  const from = digitsOnly(message.from);
+  if (from.length < 8) return;
+  const ownerNumber = digitsOnly(s.ownerNumber);
+  const ownerSet = ownerNumber.length >= 11;
+  // Strict: only an exact, full match with your number unlocks other people's chats.
+  const isOwner = ownerSet && from === ownerNumber;
   console.log(
     `Message from ...${from.slice(-4)}: ${isOwner ? "OWNER (summary mode)" : s.contactMap.has(from) ? "family" : "not family"}` +
-      (ownerSet ? `, owner number ends ...${normalizeNumber(s.ownerNumber).slice(-4)}` : ", owner number NOT set"),
+      (ownerSet ? `, owner number ends ...${ownerNumber.slice(-4)}` : ", owner number NOT set"),
   );
 
   // Messages from your own number are questions for the assistant ("summary", "what did Amma say?").
@@ -133,7 +137,7 @@ async function handleMessage(s, message, profiles) {
 
 // You message the bot from your own number and ask about the chats.
 async function handleOwner(s, message) {
-  const owner = normalizeNumber(s.ownerNumber);
+  const owner = digitsOnly(s.ownerNumber);
   if (message.type !== "text") return;
   const text = message.text?.body?.trim() ?? "";
   if (!text) return;
