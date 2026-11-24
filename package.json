@@ -8,7 +8,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "check": "node --check api/webhook.js && node --check lib/config.js && node --check lib/ai.js && node --check lib/memory.js && node --check lib/whatsapp.js"
+    "check": "for f in api/*.js lib/*.js; do node --check $f || exit 1; done"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.136.0",
