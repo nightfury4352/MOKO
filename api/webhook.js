@@ -78,14 +78,17 @@ async function handleMessage(s, message, profiles) {
       (ownerSet ? `, owner number ends ...${ownerNumber.slice(-4)}` : ", owner number NOT set"),
   );
 
+  // Bot switched off on the admin page: nobody gets any reply, not even you.
+  if (!s.enabled) {
+    console.log("Bot is OFF: not replying");
+    return;
+  }
+
   // Messages from your own number are questions for the assistant ("summary", "what did Amma say?").
   if (isOwner) {
     if (await markSeen(message.id)) await handleOwner(s, message);
     return;
   }
-
-  // Bot switched off on the admin page: nobody else gets replies (your summaries still work).
-  if (!s.enabled) return;
 
   const isFamily = s.contactMap.has(from);
 
