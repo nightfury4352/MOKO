@@ -101,7 +101,7 @@ async function handleMessage(s, message, profiles, base) {
 
   // Messages from your own number are questions for the assistant ("summary", "what did Amma say?").
   if (isOwner) {
-    if (await markSeen(message.id)) await handleOwner(s, message);
+    if (await markSeen(message.id)) await handleOwner(s, message, base);
     return;
   }
 
@@ -193,7 +193,7 @@ async function setReminder(number, base, timeIso, text) {
 }
 
 // You message the bot from your own number and ask about the chats.
-async function handleOwner(s, message) {
+async function handleOwner(s, message, base) {
   const owner = digitsOnly(s.ownerNumber);
   if (message.type !== "text") return;
   const text = message.text?.body?.trim() ?? "";
@@ -214,7 +214,13 @@ async function handleOwner(s, message) {
   for (const c of chats) c.isFamily = s.contactMap.has(c.number);
   console.log(`Owner message: ${chats.length} other chat(s) from the last 7 days available for briefing`);
 
-  const answer = await answerOwner(s, { question: text, chats, ownerHistory });
+  // The owner can set reminders for themselves too (bound to the owner's own number).
+  const reminders = {
+    reminders: await getReminders(owner),
+    setReminder: (timeIso, rText) => setReminder(owner, base, timeIso, rText),
+    cancelReminder: async (id) => ((await removeReminder(owner, id)) ? "Cancelled." : "No reminder with that id."),
+  };
+  const answer = await answerOwner(s, { question: text, chats, ownerHistory, reminders });
   await addOwnerMessage("user", text);
   if (answer) {
     await sendText(s, owner, answer);
