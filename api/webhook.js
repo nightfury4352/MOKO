@@ -2,6 +2,10 @@ import { waitUntil } from "@vercel/functions";
 import { digitsOnly, getSettings, STRANGER_DAILY_LIMIT } from "../lib/settings.js";
 import { isValidSignature, markReadAndTyping, sendText } from "../lib/whatsapp.js";
 import {
+  addFact,
+  clearFacts,
+  getFacts,
+  removeFact,
   addMessage,
   addOwnerMessage,
   clearHistory,
@@ -127,15 +131,22 @@ async function handleMessage(s, message, profiles) {
 
   // Lets them wipe this chat's memory.
   if (text.toLowerCase() === "/reset") {
-    await clearHistory(from);
+    await Promise.all([clearHistory(from), clearFacts(from)]);
     await sendText(s, from, "Okay, ellam marannu 👍");
     return;
   }
 
   await markReadAndTyping(s, message.id).catch(() => {});
 
-  const history = await getHistory(from);
-  const reply = await generateReply(s, { history, newMessage: text, contactName, isFamily });
+  const [history, facts] = await Promise.all([getHistory(from), getFacts(from)]);
+  // This person's own long-term memory. `from` is fixed here, so the tools can only ever
+  // read or change the sender's memory, never anyone else's.
+  const memory = {
+    facts,
+    remember: (fact) => addFact(from, fact),
+    forget: (fact) => removeFact(from, fact),
+  };
+  const reply = await generateReply(s, { history, newMessage: text, contactName, isFamily, memory });
 
   await addMessage(from, "user", text);
   if (reply) {
