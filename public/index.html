@@ -176,6 +176,12 @@
       <div style="height:8px"></div>
       <button class="ghost" id="sumBtn" type="button" style="width:100%">Get summary</button>
       <div id="sumOut"></div>
+      <div style="height:14px"></div>
+      <label class="switch" for="dailyBriefing">
+        <span><b>Daily briefing at 10 AM</b><br><span class="hint">Sent to your WhatsApp each morning, if you messaged the bot in the last 24 hours (WhatsApp rule).</span></span>
+        <input type="checkbox" id="dailyBriefing">
+      </label>
+      <div id="briefMsg"></div>
     </div>
 
     <div class="card">
@@ -278,6 +284,7 @@ function renderStatus() {
     [state.contacts.length > 0, state.contacts.length + " family number(s)"],
     [state.mode !== "off", "Mode: " + MODE_TEXT[state.mode || "everyone"][0]],
     [Boolean(state.ownerNumber), state.ownerNumber ? "Summaries go to +" + state.ownerNumber : "Your own number for summaries: not set"],
+    [Boolean(state.hasQStash), state.hasQStash ? "Reminders + 10 AM briefing: ready" : "Reminders + 10 AM briefing: connect Upstash QStash in Vercel → Storage"],
   ];
   $("status").innerHTML = "";
   for (const [ok, text] of items) {
@@ -290,6 +297,7 @@ function renderStatus() {
 
 function render() {
   renderPower();
+  $("dailyBriefing").checked = state.dailyBriefing !== false;
   $("ownerName").value = state.ownerName || "";
   $("ownerNumber").value = state.ownerNumber || "";
   $("phoneNumberId").value = state.phoneNumberId || "";
@@ -426,6 +434,27 @@ document.querySelectorAll(".mode").forEach((btn) => {
     } finally { document.querySelectorAll(".mode").forEach((b) => (b.disabled = false)); }
   };
 });
+
+// Works instantly, like the mode buttons.
+$("dailyBriefing").onchange = async () => {
+  const box = $("dailyBriefing");
+  box.disabled = true;
+  setMsg($("briefMsg"), "Saving…");
+  try {
+    const r = await api("/api/settings", { method: "POST", body: { dailyBriefing: box.checked } });
+    state.dailyBriefing = r.dailyBriefing;
+    state.hasQStash = r.hasQStash;
+    box.checked = r.dailyBriefing;
+    renderStatus();
+    if (!r.hasQStash) setMsg($("briefMsg"), "Saved, but QStash isn't connected yet, so it won't send.", "err");
+    else if (r.briefingSchedule === "error") setMsg($("briefMsg"), "Saved, but the schedule couldn't be set. Check Vercel logs.", "err");
+    else setMsg($("briefMsg"), r.dailyBriefing ? "On: every day at 10:00 AM ✓" : "Off ✓", "good");
+  } catch (err) {
+    if (err.status === 401) return show("login");
+    box.checked = !box.checked;
+    setMsg($("briefMsg"), err.message, "err");
+  } finally { box.disabled = false; }
+};
 
 $("sumBtn").onclick = async () => {
   const out = $("sumOut");

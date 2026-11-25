@@ -1,11 +1,27 @@
 import { isLoggedIn, isSameOriginJson, json } from "../lib/auth.js";
 import { getSettings, publicView, saveSettings } from "../lib/settings.js";
+import { baseUrl, hasQStash, syncDailyBriefing } from "../lib/qstash.js";
+
+// Keeps the 10 AM schedule in QStash matching the setting. Never blocks the admin page.
+async function briefingStatus(request, s) {
+  try {
+    return await syncDailyBriefing(baseUrl(request), s.dailyBriefing !== false);
+  } catch (err) {
+    console.error("Daily briefing schedule failed", err);
+    return "error";
+  }
+}
 
 export async function GET(request) {
   if (!isLoggedIn(request)) return json({ error: "Not logged in" }, 401);
   const s = await getSettings();
   const host = request.headers.get("host");
-  return json({ ...publicView(s), webhookUrl: `https://${host}/api/webhook` });
+  return json({
+    ...publicView(s),
+    webhookUrl: `https://${host}/api/webhook`,
+    hasQStash,
+    briefingSchedule: await briefingStatus(request, s),
+  });
 }
 
 export async function POST(request) {
@@ -14,5 +30,6 @@ export async function POST(request) {
   const patch = await request.json().catch(() => null);
   if (!patch || typeof patch !== "object") return json({ error: "Bad data" }, 400);
   await saveSettings(patch);
-  return json(publicView(await getSettings()));
+  const s = await getSettings();
+  return json({ ...publicView(s), hasQStash, briefingSchedule: await briefingStatus(request, s) });
 }

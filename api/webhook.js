@@ -1,5 +1,6 @@
 import { waitUntil } from "@vercel/functions";
 import { digitsOnly, getSettings, STRANGER_DAILY_LIMIT } from "../lib/settings.js";
+import { baseUrl, hasQStash, scheduleAt } from "../lib/qstash.js";
 import { isValidSignature, markReadAndTyping, sendText } from "../lib/whatsapp.js";
 import {
   addFact,
@@ -14,7 +15,12 @@ import {
   getHistory,
   getOwnerHistory,
   markSeen,
+  markInbound,
   overDailyLimit,
+  getReminders,
+  addReminder,
+  removeReminder,
+  MAX_REMINDERS,
   saveName,
 } from "../lib/memory.js";
 import { answerOwner, generateReply } from "../lib/ai.js";
@@ -52,24 +58,25 @@ export async function POST(request) {
     return new Response("Bad JSON", { status: 400 });
   }
 
-  waitUntil(handlePayload(s, payload).catch((err) => console.error("Handler error", err)));
+  const base = baseUrl(request);
+  waitUntil(handlePayload(s, payload, base).catch((err) => console.error("Handler error", err)));
   return new Response("OK", { status: 200 });
 }
 
-async function handlePayload(s, payload) {
+async function handlePayload(s, payload, base) {
   for (const entry of payload.entry ?? []) {
     for (const change of entry.changes ?? []) {
       const profiles = new Map(
         (change.value?.contacts ?? []).map((c) => [digitsOnly(c.wa_id), c.profile?.name || null]),
       );
       for (const message of change.value?.messages ?? []) {
-        await handleMessage(s, message, profiles);
+        await handleMessage(s, message, profiles, base);
       }
     }
   }
 }
 
-async function handleMessage(s, message, profiles) {
+async function handleMessage(s, message, profiles, base) {
   // Exact number from WhatsApp (country code included). Each number has its own separate memory.
   const from = digitsOnly(message.from);
   if (from.length < 8) return;
@@ -81,6 +88,10 @@ async function handleMessage(s, message, profiles) {
     `Message from ...${from.slice(-4)}: ${isOwner ? "OWNER (summary mode)" : s.contactMap.has(from) ? "family" : "not family"}` +
       (ownerSet ? `, owner number ends ...${ownerNumber.slice(-4)}` : ", owner number NOT set"),
   );
+
+  // Remember when they last wrote: WhatsApp lets the bot message them for 24 hours after that
+  // (needed for reminders and your morning briefing).
+  await markInbound(from);
 
   // Mode "off": nobody gets any reply, not even you.
   if (s.mode === "off") {
@@ -138,13 +149,16 @@ async function handleMessage(s, message, profiles) {
 
   await markReadAndTyping(s, message.id).catch(() => {});
 
-  const [history, facts] = await Promise.all([getHistory(from), getFacts(from)]);
+  const [history, facts, reminders] = await Promise.all([getHistory(from), getFacts(from), getReminders(from)]);
   // This person's own long-term memory. `from` is fixed here, so the tools can only ever
   // read or change the sender's memory, never anyone else's.
   const memory = {
     facts,
     remember: (fact) => addFact(from, fact),
     forget: (fact) => removeFact(from, fact),
+    reminders,
+    setReminder: (timeIso, text) => setReminder(from, base, timeIso, text),
+    cancelReminder: async (id) => ((await removeReminder(from, id)) ? "Cancelled." : "No reminder with that id."),
   };
   const reply = await generateReply(s, { history, newMessage: text, contactName, isFamily, memory });
 
@@ -153,6 +167,29 @@ async function handleMessage(s, message, profiles) {
     await sendText(s, from, reply);
     await addMessage(from, "assistant", reply);
   }
+}
+
+// Saves a reminder for this person and asks QStash to call /api/reminder at that time.
+async function setReminder(number, base, timeIso, text) {
+  if (!hasQStash) return "Failed: reminders are not set up yet.";
+  const at = Date.parse(timeIso);
+  if (!Number.isFinite(at)) return "Failed: could not read that time. Use ISO like 2026-11-26T07:00:00+05:30.";
+  const now = Date.now();
+  if (at < now + 60 * 1000) return "Failed: that time is already past or too soon.";
+  // Must arrive while the 24-hour window from their message (just now) is still open.
+  if (at > now + 23.9 * 60 * 60 * 1000) return "Failed: reminders can only be set within the next 24 hours.";
+  if (!String(text || "").trim()) return "Failed: reminder text is empty.";
+  if ((await getReminders(number)).length >= MAX_REMINDERS) return `Failed: already ${MAX_REMINDERS} reminders pending; cancel one first.`;
+
+  const id = await addReminder(number, at, text);
+  try {
+    await scheduleAt(`${base}/api/reminder`, { number, id }, at);
+  } catch (err) {
+    await removeReminder(number, id);
+    throw err;
+  }
+  console.log(`Reminder ${id} set for ...${number.slice(-4)} at ${new Date(at).toISOString()}`);
+  return `Reminder set (id ${id}).`;
 }
 
 // You message the bot from your own number and ask about the chats.
