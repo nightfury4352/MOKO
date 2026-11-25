@@ -1,11 +1,14 @@
 import { isLoggedIn, isSameOriginJson, json } from "../lib/auth.js";
 import { getSettings, publicView, saveSettings } from "../lib/settings.js";
-import { baseUrl, hasQStash, syncDailyBriefing } from "../lib/qstash.js";
+import { baseUrl, hasQStash, syncDailyBriefing, syncGreetings } from "../lib/qstash.js";
 
 // Keeps the 10 AM schedule in QStash matching the setting. Never blocks the admin page.
 async function briefingStatus(request, s) {
   try {
-    return await syncDailyBriefing(baseUrl(request), s.dailyBriefing !== false);
+    const base = baseUrl(request);
+    const wantsGreetings = s.contacts.some((c) => c.morning || c.night);
+    await syncGreetings(base, wantsGreetings).catch((err) => console.error("Greetings schedule failed", err));
+    return await syncDailyBriefing(base, s.dailyBriefing !== false);
   } catch (err) {
     console.error("Daily briefing schedule failed", err);
     return "error";

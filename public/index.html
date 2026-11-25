@@ -36,7 +36,9 @@
   .row { display: flex; gap: 8px; align-items: center; }
   .row > * { flex: 1; min-width: 0; }
   .row > .shrink { flex: 0 0 auto; }
-  .contact { display: grid; grid-template-columns: 1fr 1.3fr auto; gap: 8px; margin-bottom: 8px; }
+  .contact { display: grid; grid-template-columns: 1fr 1.3fr auto; gap: 8px; margin-bottom: 14px; }
+  .contact .times { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .contact .times label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
   .switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .switch input { width: 52px; height: 30px; min-height: 0; accent-color: var(--accent); }
   .power { display: flex; align-items: center; gap: 12px; }
@@ -118,7 +120,7 @@
 
     <div class="card">
       <h2>Family</h2>
-      <div class="hint" style="margin:-6px 0 12px">The bot talks to these people warmly, like family. A 10-digit number gets +91 added.</div>
+      <div class="hint" style="margin:-6px 0 12px">The bot talks to these people warmly, like family. A 10-digit number gets +91 added. Set a time to send them a sweet good morning / good night (India time, on the hour or half hour; leave empty for none). WhatsApp only allows it if they messaged the bot in the last 24 hours.</div>
       <div id="contacts"></div>
       <button class="ghost" id="addContact" type="button" style="width:100%">+ Add person</button>
     </div>
@@ -244,9 +246,15 @@ function contactRow(c = { name: "", number: "" }) {
   row.innerHTML = `
     <input class="c-name" placeholder="Amma" aria-label="Name">
     <input class="c-num" placeholder="9876543210" inputmode="tel" aria-label="WhatsApp number">
-    <button class="danger" type="button" aria-label="Remove">✕</button>`;
+    <button class="danger" type="button" aria-label="Remove">✕</button>
+    <div class="times">
+      <label>☀️ Good morning at<input class="c-morning" type="time" step="1800"></label>
+      <label>🌙 Good night at<input class="c-night" type="time" step="1800"></label>
+    </div>`;
   row.querySelector(".c-name").value = c.name || "";
   row.querySelector(".c-num").value = c.number || "";
+  row.querySelector(".c-morning").value = c.morning || "";
+  row.querySelector(".c-night").value = c.night || "";
   row.querySelector("button").onclick = () => { row.remove(); refreshTestWho(); };
   row.querySelector(".c-name").oninput = refreshTestWho;
   $("contacts").appendChild(row);
@@ -256,6 +264,8 @@ function readContacts() {
   return [...document.querySelectorAll(".contact")].map((r) => ({
     name: r.querySelector(".c-name").value.trim(),
     number: r.querySelector(".c-num").value.trim(),
+    morning: r.querySelector(".c-morning").value,
+    night: r.querySelector(".c-night").value,
   })).filter((c) => c.number);
 }
 

@@ -1,7 +1,7 @@
 import { waitUntil } from "@vercel/functions";
 import { digitsOnly, getSettings, STRANGER_DAILY_LIMIT } from "../lib/settings.js";
 import { baseUrl, hasQStash, scheduleAt } from "../lib/qstash.js";
-import { isValidSignature, markReadAndTyping, sendText } from "../lib/whatsapp.js";
+import { isValidSignature, markReadAndTyping, sendReaction, sendText } from "../lib/whatsapp.js";
 import {
   addFact,
   clearFacts,
@@ -159,6 +159,12 @@ async function handleMessage(s, message, profiles, base) {
     reminders,
     setReminder: (timeIso, text) => setReminder(from, base, timeIso, text),
     cancelReminder: async (id) => ((await removeReminder(from, id)) ? "Cancelled." : "No reminder with that id."),
+    // Reacts only to the message that just came in, in this same chat.
+    react: async (emoji) => {
+      const e = String(emoji).trim();
+      if (!e || e.length > 8 || /[\p{L}\p{N}]/u.test(e)) return "Failed: give exactly one emoji.";
+      return (await sendReaction(s, from, message.id, e)) ? "Reacted." : "Failed to react.";
+    },
   };
   const reply = await generateReply(s, { history, newMessage: text, contactName, isFamily, memory });
 

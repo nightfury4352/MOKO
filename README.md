@@ -9,6 +9,8 @@ A WhatsApp bot that answers your family for you, in short Manglish (Malayalam ty
 - Send `/reset` in a chat to wipe that chat's history and memory.
 - **Reminders:** anyone can say "remind me at 7 to take medicine" and the bot messages them at that time. Up to 24 hours ahead (WhatsApp only lets a bot message someone within 24 hours of their last message), max 5 pending per person.
 - **Daily briefing:** every day at 10:00 AM India time you get a summary of the last 24 hours on WhatsApp. It's sent only if you messaged the bot in the last 24 hours (same WhatsApp rule), so replying to the briefing keeps it coming. Turn it on/off on the admin site.
+- **Good morning / good night:** set a time per family person on the admin site; the bot sends them a short, sweet, personal message then (only if they messaged in the last 24 hours, WhatsApp rule).
+- **Emoji reactions:** the bot sometimes reacts to messages with an emoji (❤️ 😂 🥹), like a real person.
 - **Summaries:** save your own WhatsApp number on the admin site, then message the bot from it: "summary", "what did Amma say today?", "who messaged me?". It answers from the last 7 days of chats. The admin site also has a **Get summary** button.
 
 ## Setup (all doable from your phone)
@@ -47,6 +49,6 @@ Done. Logs are in Vercel → **Logs**.
 | `lib/settings.js` | Settings stored in Redis (env vars work as fallback) |
 | `lib/memory.js` | Per-chat memory and duplicate-message protection |
 | `lib/auth.js` | Admin password, session cookie, login rate limit |
-| `api/reminder.js`, `api/briefing.js` | Called by QStash at the right time: sends reminders and the 10 AM briefing |
+| `api/reminder.js`, `api/briefing.js`, `api/greet.js` | Called by QStash at the right time: reminders, the 10 AM briefing, good morning/night |
 | `lib/qstash.js` | Scheduling with Upstash QStash and its signature check |
 | `lib/whatsapp.js` | Sending messages, typing indicator, signature check |
